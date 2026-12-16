@@ -1,0 +1,87 @@
+name: Claude Pass Radar
+
+on:
+  schedule:
+    # GitHub cron minimum is 5 minutes; runs may be delayed under load.
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print findings without notifying or saving state"
+        required: false
+        default: false
+        type: boolean
+      only:
+        description: "Comma-separated source names (blank = all)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: claude-pass-radar
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Unit tests
+        run: python -m unittest -q
+
+      - name: Restore radar state
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: radar-state-${{ github.run_id }}
+          restore-keys: |
+            radar-state-
+
+      - name: Scan public sources
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_IDS }}
+          WEIR_API_KEY: ${{ secrets.WEIR_API_KEY }}
+          REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
+          REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
+          BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MAX_AGE_MINUTES: ${{ vars.MAX_AGE_MINUTES || '30' }}
+          DIRECTORY_MAX_AGE_MINUTES: ${{ vars.DIRECTORY_MAX_AGE_MINUTES || '1440' }}
+          TELEGRAM_CHANNELS: ${{ vars.TELEGRAM_CHANNELS || 'claudereferrallinks,aiatmax' }}
+          EXTRA_RSS_FEEDS: ${{ vars.EXTRA_RSS_FEEDS || '' }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          SOURCES: ${{ inputs.only || '' }}
+        run: |
+          args=()
+          if [ "${DRY_RUN}" = "1" ]; then args+=(--dry-run); fi
+          if [ -n "${ONLY_SOURCES}" ]; then args+=(--only "${ONLY_SOURCES}"); fi
+          python radar.py scan "${args[@]}"
+
+      - name: Save radar state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: radar-state-${{ github.run_id }}
+
+      - name: Upload findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: findings-${{ github.run_id }}
+          path: out/findings.json
+          if-no-files-found: ignore
+          retention-days: 3
