@@ -31,16 +31,17 @@ Every source is independent: a dead or rate-limited source logs an error and the
 3. Candidates are deduplicated by referral code across sources; the earliest timestamp and best permalink are kept. State (`state/seen.json`) persists across Actions runs via `actions/cache`.
 4. Optional best-effort verification via `https://claude.ai/api/referral/code/<code>` labels each candidate `valid`, `invalid`, or `unverified`. Invalid links are still reported; valid ones are listed first.
 5. Notifications:
+   - **Discord webhook** if `DISCORD_WEBHOOK_URL` secret is set (embed per pass, up to 10 per message).
    - **Telegram** if `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID(S)` secrets are set (batches of 5).
-   - Otherwise **a GitHub issue** per run with findings (uses `GITHUB_TOKEN`, no setup).
+   - Fallback: **a GitHub issue** per run with findings (uses `GITHUB_TOKEN`, no setup).
    - Always written to the Actions job summary and uploaded as `out/findings.json` artifact.
 
 ## Setup
 
 1. Create a **public** GitHub repo (public repos get free unlimited standard Actions minutes) and push this folder. Or fork/copy this repo.
-2. Create a Telegram bot with [@BotFather](https://t.me/BotFather), send it a message, then add repository secrets:
-   - `TELEGRAM_BOT_TOKEN`
-   - `TELEGRAM_CHAT_ID` (your numeric chat id from `https://api.telegram.org/bot<TOKEN>/getUpdates`)
+2. Add notification secrets (any combination):
+   - `DISCORD_WEBHOOK_URL` — Discord channel webhook URL (Channel Settings → Integrations → Webhooks).
+   - `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` — create a bot with [@BotFather](https://t.me/BotFather), then get your chat id from `https://api.telegram.org/bot<TOKEN>/getUpdates`.
 3. Make sure **Settings → Actions → General → Workflow permissions** allows read/write if you rely on the issue fallback (the workflow requests `issues: write`).
 4. Go to **Actions → Claude Pass Radar → Run workflow** to test immediately (`dry_run` optional).
 5. Optional secrets: `WEIR_API_KEY`, `REDDIT_CLIENT_ID` + `REDDIT_CLIENT_SECRET`, `BLUESKY_HANDLE` + `BLUESKY_APP_PASSWORD`.
@@ -54,7 +55,7 @@ The workflow runs on `*/5 * * * *` (GitHub may delay scheduled runs under load).
 python radar.py sources            # list source names
 python radar.py scan --dry-run     # scan and print findings, no notify/state writes
 python radar.py scan --only hackernews,directory
-python radar.py test-notify        # send a Telegram test message
+python radar.py test-notify        # send a test message to configured notifier(s)
 python -m unittest -q              # offline unit tests
 ```
 
