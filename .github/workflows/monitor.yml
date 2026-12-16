@@ -71,7 +71,7 @@ jobs:
           python radar.py scan "${args[@]}"
 
       - name: Save radar state
-        if: always()
+        if: always() && hashFiles('state/seen.json') != ''
         uses: actions/cache/save@v4
         with:
           path: state
