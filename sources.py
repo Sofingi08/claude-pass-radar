@@ -458,7 +458,7 @@ def fetch_bluesky(now: float, env: Mapping[str, str]) -> list[Item]:
     base = (
         "https://bsky.social/xrpc/app.bsky.feed.searchPosts"
         if auth
-        else "https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts"
+        else "https://api.bsky.app/xrpc/app.bsky.feed.searchPosts"
     )
     headers = {"Accept": "application/json"}
     if auth:
