@@ -16,6 +16,7 @@ import sources
 from extract import Item, clean_text, code_snippet, extract_codes
 
 DEFAULT_MAX_AGE_MINUTES = 30.0
+DEFAULT_TELEGRAM_MAX_LENGTH = 4096
 DEFAULT_OVERRIDES = {"directory": 24 * 60.0, "rss": 90.0, "news_rss": 180.0}
 STATE_PATH = os.environ.get("STATE_PATH", "state/seen.json")
 OUT_PATH = os.environ.get("OUT_PATH", "out/findings.json")
@@ -186,7 +187,25 @@ def _telegram_message(batch: list[dict[str, Any]], now: float) -> str:
         if snippet:
             lines.append(f"<i>{html.escape(snippet)}</i>")
         blocks.append("\n".join(lines))
-    return "\n\n➖➖➖➖➖\n\n".join(blocks)
+    return "🎁 <b>Claude guest passes found ({})</b>\n\n{}".format(len(batch), "\n\n➖➖➖➖➖\n\n".join(blocks))
+
+
+def _telegram_messages(findings: list[dict[str, Any]], now: float, max_length: int = DEFAULT_TELEGRAM_MAX_LENGTH) -> list[str]:
+    """Group all findings into the fewest messages fitting Telegram's limit."""
+    if max_length < 1:
+        raise ValueError("max_length must be positive")
+    messages: list[str] = []
+    batch: list[dict[str, Any]] = []
+    for finding in findings:
+        candidate = batch + [finding]
+        if batch and len(_telegram_message(candidate, now)) > max_length:
+            messages.append(_telegram_message(batch, now))
+            batch = [finding]
+        else:
+            batch = candidate
+    if batch:
+        messages.append(_telegram_message(batch, now))
+    return messages
 
 
 def send_telegram(token: str, chat_id: str, text: str, timeout: float = 20.0) -> None:
@@ -426,12 +445,11 @@ def run_scan(args: argparse.Namespace) -> int:
         notified = False
         try:
             if token and chats:
-                for offset in range(0, len(fresh), 5):
-                    batch = fresh[offset : offset + 5]
-                    text = _telegram_message(batch, now)
-                    for chat in chats:
+                telegram_messages = _telegram_messages(fresh, now, int(env.get("TELEGRAM_MAX_MESSAGE_LENGTH") or DEFAULT_TELEGRAM_MAX_LENGTH))
+                for chat in chats:
+                    for text in telegram_messages:
                         send_telegram(token, chat, text)
-                print(f"[radar] sent {len(fresh)} findings to {len(chats)} Telegram chat(s)")
+                print(f"[radar] sent {len(fresh)} findings in {len(telegram_messages)} Telegram message(s) to {len(chats)} chat(s)")
                 notified = True
             if discord_url:
                 for offset in range(0, len(fresh), 10):

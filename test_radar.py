@@ -138,6 +138,21 @@ class TelegramTests(unittest.TestCase):
         self.assertEqual(items[0].ts, sources.parse_iso("2026-12-16T10:00:00+00:00"))
         self.assertEqual(extract.extract_codes(items[0].text), ["AbCdEf1234"])
 
+    def test_findings_are_grouped(self):
+        now = 1_800_000_000.0
+        findings = [{"code": "AbCdEf1234", "ts": now, "sources": ["reddit"], "snippet": "one"}, {"code": "QwErTy9876", "ts": now, "sources": ["rss"], "snippet": "two"}]
+        messages = radar._telegram_messages(findings, now)
+        self.assertEqual(len(messages), 1)
+        self.assertIn("Claude guest passes found (2)", messages[0])
+        self.assertIn("QwErTy9876", messages[0])
+
+    def test_grouping_chunks_at_configured_limit(self):
+        now = 1_800_000_000.0
+        findings = [{"code": f"Code{i:08d}", "ts": now, "sources": ["rss"]} for i in range(3)]
+        messages = radar._telegram_messages(findings, now, 300)
+        self.assertGreater(len(messages), 1)
+        self.assertTrue(all(len(message) <= 300 for message in messages))
+
 
 class AggregateTests(unittest.TestCase):
     def test_freshness_dedup_and_override(self):

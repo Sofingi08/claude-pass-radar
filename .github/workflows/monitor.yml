@@ -68,7 +68,7 @@ jobs:
         run: |
           args=()
           if [ "${DRY_RUN}" = "1" ]; then args+=(--dry-run); fi
-          if [ -n "${ONLY_SOURCES}" ]; then args+=(--only "${ONLY_SOURCES}"); fi
+          if [ -n "${SOURCES}" ]; then args+=(--only "${SOURCES}"); fi
           python radar.py scan "${args[@]}"
 
       - name: Save radar state
